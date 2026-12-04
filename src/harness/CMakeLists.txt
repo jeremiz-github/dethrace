@@ -67,7 +67,7 @@ if(MSVC_42_FOR_RECCMP)
     # we don't currently care about running it, just get it compiled!
     target_sources(harness PRIVATE os/null.c)
 elseif(DETHRACE_PLATFORM_N64)
-    target_sources(harness PRIVATE os/n64.c)
+    target_sources(harness PRIVATE os/n64.c os/n64_stream.c)
 elseif(WIN32)
     target_sources(harness PRIVATE os/windows.c)
     target_link_libraries(harness PRIVATE dbghelp ws2_32 iphlpapi)

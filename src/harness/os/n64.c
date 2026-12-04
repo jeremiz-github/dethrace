@@ -52,6 +52,9 @@ static char gN64_cwd[N64_PATH_MAX] = "rom:/";
 // ---------------------------------------------------------------------------
 
 // Builds an absolute libdragon path ("prefix:/dir/file") from `in`, relative to the cwd.
+void OS_N64_ResolvePath(const char* in, char* out, unsigned out_size);
+static void n64_resolve(const char* in, char* out, size_t out_size);
+void OS_N64_ResolvePath(const char* in, char* out, unsigned out_size) { n64_resolve(in, out, out_size); }
 static void n64_resolve(const char* in, char* out, size_t out_size) {
     const char* slash;
     const char* colon;
@@ -718,6 +721,12 @@ typedef struct {
     const char* const* labels; // optional text for each value (index = value - min)
 } tN64_option;
 
+#ifndef N64_STREAM_POOL_KB
+#define N64_STREAM_POOL_KB 192
+#endif
+#ifndef N64_STREAM_DEF
+#define N64_STREAM_DEF 0
+#endif
 #ifndef N64_OPP_DEF
 #define N64_OPP_DEF 3
 #endif
@@ -748,6 +757,7 @@ static const tN64_option gN64_option_defs[] = {
     { "renderer", "Renderer", 0, 1, 1, kRenderer },
     { "tiny3d", "Tiny3D scenery (test)", 0, 1, 0, kOffOn },
     { "shadows", "Car shadows", 0, 1, 0, kOffOn },
+    { "stream", "Asset streaming (test)", 0, 1, N64_STREAM_DEF, kOffOn },
 };
 #define N64_OPTION_COUNT ((int)(sizeof(gN64_option_defs) / sizeof(gN64_option_defs[0])))
 
@@ -1025,6 +1035,13 @@ void OS_N64_BootMenu(char* args, size_t size) {
         extern int gN64_shadows;
         gN64_use_t3d = gN64_use_rdp && n64_opt("tiny3d");
         gN64_shadows = n64_opt("shadows");
+        if (n64_opt("stream")) {
+            extern int OS_Stream_Init(unsigned pool_bytes);
+            extern void OS_Stream_SelfTest(int enable);
+            if (OS_Stream_Init(N64_STREAM_POOL_KB * 1024)) {
+                OS_Stream_SelfTest(1);
+            }
+        }
         // Tiny3D keeps its vertex cache in the heap: leave room for it by racing against one opponent at most
         if (gN64_use_t3d && gN64_opponent_limit > 1) gN64_opponent_limit = 1;
     }

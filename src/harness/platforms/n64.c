@@ -411,9 +411,11 @@ static void n64_report_stats(void) {
 }
 
 extern void N64_Audio_Poll(void);
+extern void OS_Stream_Tick(void);
 static void N64_Harness_Swap(br_pixelmap* back_buffer) {
     gN64_stage = 1;
     N64_Audio_Poll();
+    OS_Stream_Tick();
     gN64_progress++;
     int x, y;
     int out_w, out_h;
