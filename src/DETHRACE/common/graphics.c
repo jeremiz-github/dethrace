@@ -2312,6 +2312,7 @@ void RenderAFrame(int pDepth_mask_on) {
         gBack_screen->base_y = real_base_y;
     } else {
 #if !defined(DETHRACE_3DFX_PATCH)
+        OS_N64_ProfBegin(27);
         if (cockpit_on) {
             CopyStripImage(
                 gBack_screen,
@@ -2337,8 +2338,12 @@ void RenderAFrame(int pDepth_mask_on) {
             }
         }
 #endif
+        OS_N64_ProfEnd(27);
+        OS_N64_ProfBegin(28);
         DimAFewBits();
         DoDamageScreen(the_time);
+        OS_N64_ProfEnd(28);
+        OS_N64_ProfBegin(29);
         if (!gAction_replay_mode || gAR_fudge_headups) {
             // Added by dethrace
             // Pratcam is drawn on top of the 2d cockpit, so we must ensure that all the 2d pixel
@@ -2347,11 +2352,14 @@ void RenderAFrame(int pDepth_mask_on) {
             DoPratcam(the_time);
             DoHeadups(the_time);
         }
+        OS_N64_ProfEnd(29);
+        OS_N64_ProfBegin(30);
         DoInstruments(the_time);
         DoSteeringWheel(the_time);
         if (!gAction_replay_mode || gAR_fudge_headups) {
             DrawPowerups(the_time);
         }
+        OS_N64_ProfEnd(30);
     }
     if (gNet_mode != eNet_mode_none) {
         DisplayUserMessage();
@@ -2359,11 +2367,13 @@ void RenderAFrame(int pDepth_mask_on) {
     if (gAction_replay_mode && !gAR_fudge_headups) {
         DoActionReplayHeadups();
     }
+    OS_N64_ProfBegin(31);
     if (gAction_replay_mode) {
         SynchronizeActionReplay();
     } else {
         PipeFrameFinish();
     }
+    OS_N64_ProfEnd(31);
     gRender_screen->pixels = old_pixels;
     OS_N64_ProfEnd(26);
     if (!gPalette_fade_time || GetRaceTime() > gPalette_fade_time + 500) {

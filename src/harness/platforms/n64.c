@@ -369,6 +369,10 @@ static void n64_report_stats(void) {
             dr_dprintf("prof5 ms/frame: depthfill %d | pre-scene(rest) %d | flush %d | post-mirror..swap %d",
                 (int)(gN64_prof_ticks[23] * ms_per_tick), (int)(gN64_prof_ticks[24] * ms_per_tick),
                 (int)(gN64_prof_ticks[25] * ms_per_tick), (int)(gN64_prof_ticks[26] * ms_per_tick));
+            dr_dprintf("prof6 ms/frame: cockpit %d | dim+damage %d | pratcam+headups %d | instruments+wheel+powerups %d | pipefinish %d",
+                (int)(gN64_prof_ticks[27] * ms_per_tick), (int)(gN64_prof_ticks[28] * ms_per_tick),
+                (int)(gN64_prof_ticks[29] * ms_per_tick), (int)(gN64_prof_ticks[30] * ms_per_tick),
+                (int)(gN64_prof_ticks[31] * ms_per_tick));
             {
                 extern int gN64_use_t3d;
                 extern void T3dStats(int out[20]);
@@ -379,7 +383,7 @@ static void n64_report_stats(void) {
                     dr_dprintf("t3d bad: uv %d matrix %d build %d | rejected before t3d: not-rdp-block %d blend/decal/mode %d bad-mesh %d flat-lit %d no-normals %d", st[6], st[7], st[8], st[9], st[10], st[11], st[12], st[13]);
                 }
             }
-            memset(gN64_prof_ticks, 0, sizeof(uint32_t) * 24);
+            memset(gN64_prof_ticks, 0, sizeof(uint32_t) * 32);
         }
         {
             extern volatile unsigned gN64_audio_cb;
