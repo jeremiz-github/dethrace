@@ -1036,11 +1036,8 @@ void OS_N64_BootMenu(char* args, size_t size) {
         gN64_use_t3d = gN64_use_rdp && n64_opt("tiny3d");
         gN64_shadows = n64_opt("shadows");
         if (n64_opt("stream")) {
-            extern int OS_Stream_Init(unsigned pool_bytes);
-            extern void OS_Stream_SelfTest(int enable);
-            if (OS_Stream_Init(N64_STREAM_POOL_KB * 1024)) {
-                OS_Stream_SelfTest(1);
-            }
+            extern void OS_Stream_InitDeferred(unsigned pool_bytes, int self_test);
+            OS_Stream_InitDeferred(N64_STREAM_POOL_KB * 1024, 1);
         }
         // Tiny3D keeps its vertex cache in the heap: leave room for it by racing against one opponent at most
         if (gN64_use_t3d && gN64_opponent_limit > 1) gN64_opponent_limit = 1;

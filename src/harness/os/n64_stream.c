@@ -371,8 +371,26 @@ static int test_verify(const char* path, const void* data, uint32_t size) {
     return ok && done == size;
 }
 
+// Start-up is deferred: the kernel must be started only after the display, audio and RDP drivers have installed
+// their interrupt handlers, so the option only records the request and the first frames of the game start it.
+static uint32_t gDeferred_pool, gDeferred_frames;
+
+void OS_Stream_InitDeferred(uint32_t pool_bytes, int self_test) {
+    gDeferred_pool = pool_bytes;
+    gTest_enabled = self_test;
+}
+
 void OS_Stream_Tick(void) {
     if (!gActive) {
+        if (gDeferred_pool != 0 && ++gDeferred_frames >= 120) {
+            uint32_t pool = gDeferred_pool;
+            gDeferred_pool = 0;
+            dr_dprintf("stream: starting the kernel now (frame %u)", (unsigned)gDeferred_frames);
+            if (!OS_Stream_Init(pool)) {
+                gTest_enabled = 0;
+            }
+            dr_dprintf("stream: kernel started, active %d", gActive);
+        }
         return;
     }
     gStat_ticks++;
