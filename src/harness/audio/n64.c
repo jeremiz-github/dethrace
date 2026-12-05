@@ -59,17 +59,35 @@ static void fill_cb(short* buf, size_t n) {
         int vl, vr;
         if (!ch->active) continue;
         pos = ch->pos; step = ch->step; size = ch->size; d = ch->data; vl = ch->vl; vr = ch->vr;
-        for (i = 0; i < n; i++) {
-            int smp;
+        i = 0;
+        while (i < n) {
             uint32_t idx = pos >> 16;
+            size_t run;
             if (idx >= size) {
                 if (ch->loop) { pos -= size << 16; idx = pos >> 16; if (idx >= size) { pos = 0; idx = 0; } }
                 else { ch->active = 0; break; }
             }
-            smp = (int)d[idx] - 128;
-            acc[i * 2] += smp * vl;
-            acc[i * 2 + 1] += smp * vr;
-            pos += step;
+            // samples that can be read before the end of the data: no bounds check inside the run
+            if (step == 0) {
+                run = n - i;
+            } else {
+                uint64_t left = ((uint64_t)size << 16) - pos;
+                uint64_t cnt = (left + step - 1) / step;
+                run = cnt < (uint64_t)(n - i) ? (size_t)cnt : (n - i);
+                if (run == 0) run = 1;
+            }
+            {
+                int32_t* a = &acc[i * 2];
+                size_t k;
+                for (k = 0; k < run; k++) {
+                    int smp = (int)d[pos >> 16] - 128;
+                    a[0] += smp * vl;
+                    a[1] += smp * vr;
+                    a += 2;
+                    pos += step;
+                }
+            }
+            i += run;
         }
         ch->pos = pos;
     }

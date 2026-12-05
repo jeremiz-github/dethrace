@@ -471,8 +471,31 @@ static void N64_Harness_Swap(br_pixelmap* back_buffer) {
         uint32_t* dst = (uint32_t*)((uint8_t*)CachedAddr(disp->buffer) + (size_t)(y + off_y) * disp->stride) + (off_x >> 1);
 
         if (step == 1 && use_rdp) {
-            const uint32_t* r3d = (const uint32_t*)N64_Rdp_Row(y); // uncached: read two pixels at once
-            for (x = 0; x < out_w; x += 2) {
+            const uint32_t* r3d = (const uint32_t*)N64_Rdp_Row(y); // cached view, invalidated by N64_Rdp_FrameActive
+            x = 0;
+            if ((((uintptr_t)src) & 3) == 0) {
+                // 4 pixels per step: a word of zeros (all pixels belong to the 3D layer) is a plain copy
+                const uint32_t* s32 = (const uint32_t*)src;
+                for (; x + 4 <= out_w; x += 4) {
+                    uint32_t s4 = *s32++;
+                    uint32_t ra = r3d[0], rb = r3d[1];
+                    r3d += 2;
+                    if (s4 == 0) {
+                        dst[0] = ra;
+                        dst[1] = rb;
+                    } else {
+                        uint32_t i0 = s4 >> 24, i1 = (s4 >> 16) & 255, i2 = (s4 >> 8) & 255, i3 = s4 & 255;
+                        uint32_t p0 = i0 ? converted_palette[i0] : (ra >> 16);
+                        uint32_t p1 = i1 ? converted_palette[i1] : (ra & 0xFFFF);
+                        uint32_t p2 = i2 ? converted_palette[i2] : (rb >> 16);
+                        uint32_t p3 = i3 ? converted_palette[i3] : (rb & 0xFFFF);
+                        dst[0] = (p0 << 16) | p1;
+                        dst[1] = (p2 << 16) | p3;
+                    }
+                    dst += 2;
+                }
+            }
+            for (; x < out_w; x += 2) {
                 uint32_t r = *r3d++;
                 uint16_t p0 = src[x] ? converted_palette[src[x]] : (uint16_t)(r >> 16);
                 uint16_t p1 = src[x + 1] ? converted_palette[src[x + 1]] : (uint16_t)r;
