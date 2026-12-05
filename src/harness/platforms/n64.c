@@ -346,7 +346,7 @@ static void n64_report_stats(void) {
             gPad_buttons, gPad_stick_x, gPad_stick_y, (unsigned)key_state[6], (unsigned)key_state[0]);
         {
             // average milliseconds per frame spent in each phase of a race frame (0 outside races)
-            extern uint32_t gN64_prof_ticks[24];
+            extern uint32_t gN64_prof_ticks[32];
             float ms_per_tick = 1000.0f / (float)TICKS_PER_SECOND / (float)(frames ? frames : 1);
             dr_dprintf("prof ms/frame: oppo %d phys %d cargfx %d peds %d | render %d (scene3d %d shadows %d) swap %d",
                 (int)(gN64_prof_ticks[0] * ms_per_tick), (int)(gN64_prof_ticks[1] * ms_per_tick),
@@ -366,6 +366,9 @@ static void n64_report_stats(void) {
             dr_dprintf("prof4 ms/frame: mirror %d | loop-start..palette %d | after-render %d | whole loop iteration %d",
                 (int)(gN64_prof_ticks[19] * ms_per_tick), (int)(gN64_prof_ticks[20] * ms_per_tick),
                 (int)(gN64_prof_ticks[22] * ms_per_tick), (int)(gN64_prof_ticks[21] * ms_per_tick));
+            dr_dprintf("prof5 ms/frame: depthfill %d | pre-scene(rest) %d | flush %d | post-mirror..swap %d",
+                (int)(gN64_prof_ticks[23] * ms_per_tick), (int)(gN64_prof_ticks[24] * ms_per_tick),
+                (int)(gN64_prof_ticks[25] * ms_per_tick), (int)(gN64_prof_ticks[26] * ms_per_tick));
             {
                 extern int gN64_use_t3d;
                 extern void T3dStats(int out[20]);

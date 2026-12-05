@@ -2018,7 +2018,10 @@ void RenderAFrame(int pDepth_mask_on) {
     }
     gRender_screen->pixels = (char*)gRender_screen->pixels + x_shift + y_shift * gRender_screen->row_bytes;
     CalculateConcussion(the_time);
+    OS_N64_ProfBegin(23);
     BrPixelmapRectangleFill(gDepth_buffer, 0, 0, gRender_screen->width, gRender_screen->height, 0xFFFFFFFF);
+    OS_N64_ProfEnd(23);
+    OS_N64_ProfBegin(24);
     if (gRender_indent && !gMap_mode) {
         BrPixelmapRectangleFill(
             gBack_screen,
@@ -2050,6 +2053,7 @@ void RenderAFrame(int pDepth_mask_on) {
             0);
     }
     gRendering_mirror = 0;
+    OS_N64_ProfEnd(24);
     OS_N64_ProfBegin(N64_PROF_MIRROR);
     DoSpecialCameraEffect(gCamera, &gCamera_to_world);
 
@@ -2150,7 +2154,9 @@ void RenderAFrame(int pDepth_mask_on) {
 #ifdef N64
     if (gN64_use_rdp) {
         extern void N64_Rdp_FlushDeferred(void);
+        OS_N64_ProfBegin(25);
         N64_Rdp_FlushDeferred();
+        OS_N64_ProfEnd(25);
     }
     OS_N64_ProfBegin(N64_PROF_MIRROR);
 #endif
@@ -2210,6 +2216,7 @@ void RenderAFrame(int pDepth_mask_on) {
     }
 #ifdef N64
     OS_N64_ProfEnd(N64_PROF_MIRROR);
+    OS_N64_ProfBegin(26);
 #endif
     if (gMap_mode) {
         if (gNet_mode == eNet_mode_none) {
@@ -2358,6 +2365,7 @@ void RenderAFrame(int pDepth_mask_on) {
         PipeFrameFinish();
     }
     gRender_screen->pixels = old_pixels;
+    OS_N64_ProfEnd(26);
     if (!gPalette_fade_time || GetRaceTime() > gPalette_fade_time + 500) {
         PDScreenBufferSwap(0);
     }

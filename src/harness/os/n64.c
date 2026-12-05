@@ -1060,8 +1060,8 @@ void OS_N64_BootMenu(char* args, size_t size) {
 }
 
 // per-phase profiler (see DETHRACE/n64prof.h)
-uint32_t gN64_prof_ticks[24];
-static uint32_t gN64_prof_start[24];
+uint32_t gN64_prof_ticks[32];
+static uint32_t gN64_prof_start[32];
 uint32_t OS_N64_Ticks(void) {
     return get_ticks();
 }
