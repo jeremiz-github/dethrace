@@ -4,7 +4,6 @@
 
 #include <fcntl.h>
 #include <libdragon.h>
-#include <kernel.h>
 #include <malloc.h>
 #include <stdio.h>
 #include <string.h>
@@ -36,9 +35,6 @@ static uint8_t* gPool;
 static uint32_t gPool_size;
 static uint32_t gClock;
 static int gActive;
-static kmutex_t gLock;
-static kcond_t gWake;
-static kcond_t gDone;
 
 // statistics (written by the worker under the lock, read by the main thread)
 static uint32_t gStat_loaded_bytes, gStat_loaded_files, gStat_failed, gStat_evictions, gStat_ticks;
@@ -107,71 +103,66 @@ static uint32_t pool_alloc(uint32_t size) {
     }
 }
 
-// The worker: highest priority pending request first, read in small chunks so the game thread is never kept waiting
-// long (kernel threads are not time-sliced: it only gets the CPU back when this thread blocks or yields).
-static int stream_worker(void* arg) {
-    (void)arg;
-    for (;;) {
-        int idx = -1, i, fd;
-        char path[STREAM_PATH_MAX];
-        uint32_t offset, size, pool_off, done = 0;
-        uint64_t t0;
-        int ok = 0;
+// Cooperative "background thread": the kernel threads of libdragon's preview kernel crash on the real console, so the
+// loader is a state machine stepped once per frame (OS_Stream_Tick) that reads one small chunk per step into the pool.
+static int gJob_idx = -1, gJob_fd = -1;
+static uint32_t gJob_done;
+static uint64_t gJob_t0;
 
-        kmutex_lock(&gLock);
-        for (;;) {
-            for (i = 0; i < STREAM_MAX_ENTRIES; i++) {
-                tEntry* e = &gEntries[i];
-                if (e->state == eStream_loading && (idx < 0 || e->prio > gEntries[idx].prio)) {
-                    idx = i;
-                }
-            }
-            if (idx >= 0) {
-                break;
-            }
-            kcond_wait(&gWake, &gLock);
-        }
-        strncpy(path, gEntries[idx].path, sizeof(path) - 1);
-        path[sizeof(path) - 1] = '\0';
-        offset = gEntries[idx].offset;
-        size = gEntries[idx].size;
-        pool_off = gEntries[idx].pool_off;
-        kmutex_unlock(&gLock);
-
-        t0 = get_ticks();
-        fd = __real_open(path, O_RDONLY);
-        if (fd >= 0) {
-            if (lseek(fd, (off_t)offset, SEEK_SET) == (off_t)offset) {
-                ok = 1;
-                while (done < size) {
-                    uint32_t want = size - done > STREAM_CHUNK ? STREAM_CHUNK : size - done;
-                    int got = read(fd, gPool + pool_off + done, want);
-                    if (got <= 0) {
-                        ok = (done == size);
-                        break;
-                    }
-                    done += (uint32_t)got;
-                    kthread_yield();
-                }
-                ok = (done == size);
-            }
-            __real_close(fd);
-        }
-
-        kmutex_lock(&gLock);
-        gStat_busy_ticks += get_ticks() - t0;
-        // the entry cannot have been evicted: loading entries are never victims, and Release only unpins
-        gEntries[idx].state = ok ? eStream_ready : eStream_failed;
-        if (ok) {
-            gStat_loaded_bytes += size;
-            gStat_loaded_files++;
-        } else {
-            gStat_failed++;
-        }
-        kcond_broadcast(&gDone);
-        kmutex_unlock(&gLock);
+static void job_finish(int ok) {
+    tEntry* e = &gEntries[gJob_idx];
+    if (gJob_fd >= 0) {
+        __real_close(gJob_fd);
+        gJob_fd = -1;
     }
-    return 0;
+    gStat_busy_ticks += get_ticks() - gJob_t0;
+    e->state = ok ? eStream_ready : eStream_failed;
+    if (ok) {
+        gStat_loaded_bytes += e->size;
+        gStat_loaded_files++;
+    } else {
+        gStat_failed++;
+    }
+    gJob_idx = -1;
+}
+
+// returns 1 if there was work
+static int stream_step(void) {
+    uint64_t t0 = get_ticks();
+    if (gJob_idx < 0) {
+        int i, idx = -1;
+        for (i = 0; i < STREAM_MAX_ENTRIES; i++) {
+            tEntry* e = &gEntries[i];
+            if (e->state == eStream_loading && (idx < 0 || e->prio > gEntries[idx].prio)) {
+                idx = i;
+            }
+        }
+        if (idx < 0) {
+            return 0;
+        }
+        gJob_idx = idx;
+        gJob_done = 0;
+        gJob_t0 = t0;
+        gJob_fd = __real_open(gEntries[idx].path, O_RDONLY);
+        if (gJob_fd < 0 || lseek(gJob_fd, (off_t)gEntries[idx].offset, SEEK_SET) != (off_t)gEntries[idx].offset) {
+            job_finish(0);
+            return 1;
+        }
+    }
+    {
+        tEntry* e = &gEntries[gJob_idx];
+        uint32_t want = e->size - gJob_done > STREAM_CHUNK ? STREAM_CHUNK : e->size - gJob_done;
+        int got = want ? read(gJob_fd, gPool + e->pool_off + gJob_done, want) : 0;
+        if (got <= 0 && want) {
+            job_finish(0);
+        } else {
+            gJob_done += (uint32_t)got;
+            if (gJob_done >= e->size) {
+                job_finish(1);
+            }
+        }
+    }
+    return 1;
 }
 
 int OS_Stream_Init(uint32_t pool_bytes) {
@@ -186,15 +177,8 @@ int OS_Stream_Init(uint32_t pool_bytes) {
     }
     gPool_size = pool_bytes;
     memset(gEntries, 0, sizeof(gEntries));
-    kmutex_init(&gLock, 0);
-    kcond_init(&gWake);
-    kcond_init(&gDone);
-    kernel_init();
-    // priority -1: below the game thread (0), so the worker only runs while the game thread is blocked
-    // (waiting for the RDP, the vertical blank, ...) or yields.
-    kthread_new("stream", 4096, -1, stream_worker, NULL);
     gActive = 1;
-    dr_dprintf("stream: pool %u KB, worker thread started", (unsigned)(pool_bytes / 1024));
+    dr_dprintf("stream: pool %u KB, cooperative loader started (no kernel)", (unsigned)(pool_bytes / 1024));
     return 1;
 }
 
@@ -219,7 +203,6 @@ tStream_handle OS_Stream_Request(const char* path, uint32_t offset, uint32_t siz
     if (prio < 0) prio = 0;
     if (prio > 7) prio = 7;
 
-    kmutex_lock(&gLock);
     for (i = 0; i < STREAM_MAX_ENTRIES; i++) {
         tEntry* e = &gEntries[i];
         if (e->state == 0) {
@@ -236,7 +219,6 @@ tStream_handle OS_Stream_Request(const char* path, uint32_t offset, uint32_t siz
             e->last_use = ++gClock;
             if (e->state == eStream_loading && prio > e->prio) e->prio = (uint8_t)prio;
             h = make_handle(i);
-            kmutex_unlock(&gLock);
             return h;
         }
     }
@@ -255,10 +237,8 @@ tStream_handle OS_Stream_Request(const char* path, uint32_t offset, uint32_t siz
             e->last_use = ++gClock;
             e->state = eStream_loading;
             h = make_handle(free_idx);
-            kcond_signal(&gWake);
         }
     }
-    kmutex_unlock(&gLock);
     return h;
 }
 
@@ -266,10 +246,8 @@ int OS_Stream_State(tStream_handle h) {
     int s;
     tEntry* e;
     if (!gActive) return eStream_invalid;
-    kmutex_lock(&gLock);
     e = lookup(h);
     s = e ? e->state : eStream_invalid;
-    kmutex_unlock(&gLock);
     return s;
 }
 
@@ -277,13 +255,11 @@ const void* OS_Stream_Get(tStream_handle h) {
     const void* p = NULL;
     tEntry* e;
     if (!gActive) return NULL;
-    kmutex_lock(&gLock);
     e = lookup(h);
     if (e && e->state == eStream_ready) {
         e->last_use = ++gClock;
         p = gPool + e->pool_off;
     }
-    kmutex_unlock(&gLock);
     return p;
 }
 
@@ -291,10 +267,8 @@ uint32_t OS_Stream_Size(tStream_handle h) {
     uint32_t s = 0;
     tEntry* e;
     if (!gActive) return 0;
-    kmutex_lock(&gLock);
     e = lookup(h);
     if (e) s = e->size;
-    kmutex_unlock(&gLock);
     return s;
 }
 
@@ -302,27 +276,23 @@ const void* OS_Stream_Wait(tStream_handle h) {
     tEntry* e;
     const void* p = NULL;
     if (!gActive) return NULL;
-    kmutex_lock(&gLock);
     while ((e = lookup(h)) != NULL && e->state == eStream_loading) {
-        kcond_wait(&gDone, &gLock);
+        stream_step();
     }
     if (e && e->state == eStream_ready) {
         e->last_use = ++gClock;
         p = gPool + e->pool_off;
     }
-    kmutex_unlock(&gLock);
     return p;
 }
 
 void OS_Stream_Release(tStream_handle h) {
     tEntry* e;
     if (!gActive) return;
-    kmutex_lock(&gLock);
     e = lookup(h);
     if (e && e->pin > 0) {
         e->pin--;
     }
-    kmutex_unlock(&gLock);
 }
 
 // ---- self-test (option "stream"): streams the game's sound files in a loop and checks every byte against a direct
@@ -385,15 +355,16 @@ void OS_Stream_Tick(void) {
         if (gDeferred_pool != 0 && ++gDeferred_frames >= 120) {
             uint32_t pool = gDeferred_pool;
             gDeferred_pool = 0;
-            dr_dprintf("stream: starting the kernel now (frame %u)", (unsigned)gDeferred_frames);
+            dr_dprintf("stream: starting (frame %u)", (unsigned)gDeferred_frames);
             if (!OS_Stream_Init(pool)) {
                 gTest_enabled = 0;
             }
-            dr_dprintf("stream: kernel started, active %d", gActive);
+            dr_dprintf("stream: loader started, active %d", gActive);
         }
         return;
     }
     gStat_ticks++;
+    stream_step();
     if (gTest_enabled) {
         if (!gTest.pending) {
             const char* path = kTestFiles[gTest_next % TEST_COUNT];
