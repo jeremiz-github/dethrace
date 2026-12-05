@@ -366,6 +366,15 @@ static void n64_report_stats(void) {
             dr_dprintf("prof4 ms/frame: mirror %d | loop-start..palette %d | after-render %d | whole loop iteration %d",
                 (int)(gN64_prof_ticks[19] * ms_per_tick), (int)(gN64_prof_ticks[20] * ms_per_tick),
                 (int)(gN64_prof_ticks[22] * ms_per_tick), (int)(gN64_prof_ticks[21] * ms_per_tick));
+            {
+                extern void N64_Rdp_TexWorkingSet(unsigned, unsigned*, unsigned*, unsigned*, unsigned*);
+                unsigned n1, k1, n2, k2, n3, k3, na, ka;
+                N64_Rdp_TexWorkingSet(10, &n1, &k1, &na, &ka);
+                N64_Rdp_TexWorkingSet(50, &n2, &k2, &na, &ka);
+                N64_Rdp_TexWorkingSet(200, &n3, &k3, &na, &ka);
+                dr_dprintf("texws: RDP textures used in last 10 frames %u/%u KB, 50 frames %u/%u KB, 200 frames %u/%u KB; ever %u/%u KB",
+                    n1, k1, n2, k2, n3, k3, na, ka);
+            }
             dr_dprintf("prof5 ms/frame: depthfill %d | pre-scene(rest) %d | flush %d | post-mirror..swap %d",
                 (int)(gN64_prof_ticks[23] * ms_per_tick), (int)(gN64_prof_ticks[24] * ms_per_tick),
                 (int)(gN64_prof_ticks[25] * ms_per_tick), (int)(gN64_prof_ticks[26] * ms_per_tick));
@@ -397,6 +406,11 @@ static void n64_report_stats(void) {
             extern void OS_N64_DumpMemoryByClass(void);
             static int dumped = 0;
             if (OS_N64_InRace()) {
+                static int race_reports;
+                extern void OS_N64_DumpPixelmapUse(void);
+                if (++race_reports == 15) {
+                    OS_N64_DumpPixelmapUse();
+                }
                 if (!dumped && now > 0) {
                     dumped = 1;
                     dr_dprintf("memory breakdown at race start:");
@@ -423,6 +437,7 @@ static void N64_Harness_Swap(br_pixelmap* back_buffer) {
     gN64_stage = 1;
     N64_Audio_Poll();
     OS_Stream_Tick();
+    { extern void N64_Rdp_TexFrame(void); N64_Rdp_TexFrame(); }
     gN64_progress++;
     int x, y;
     int out_w, out_h;

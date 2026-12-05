@@ -356,6 +356,48 @@ static br_uint_32 n64_note_model(br_model* m, void* arg) {
     return 0;
 }
 
+extern int N64_Rdp_TexTouched(const void* p);
+static unsigned gUse_n[2], gUse_bytes[2];
+static struct { unsigned bytes; int w, h; char name[24]; } gUse_top[12];
+static br_uint_32 n64_note_use(br_pixelmap* pm, void* arg) {
+    unsigned bytes, t, i, worst = 0;
+    if (pm == NULL || pm->pixels == NULL) {
+        return 0;
+    }
+    bytes = (unsigned)pm->row_bytes * (unsigned)pm->height;
+    t = (unsigned)N64_Rdp_TexTouched(pm->pixels);
+    gUse_n[t]++;
+    gUse_bytes[t] += bytes;
+    if (!t) {
+        for (i = 1; i < 12; i++) {
+            if (gUse_top[i].bytes < gUse_top[worst].bytes) worst = i;
+        }
+        if (bytes > gUse_top[worst].bytes) {
+            gUse_top[worst].bytes = bytes;
+            gUse_top[worst].w = pm->width;
+            gUse_top[worst].h = pm->height;
+            strncpy(gUse_top[worst].name, pm->identifier ? pm->identifier : "?", 23);
+            gUse_top[worst].name[23] = '\0';
+        }
+    }
+    return 0;
+}
+
+// Which pixelmaps does the RDP path ever bind? (the others are candidates for streaming)
+void OS_N64_DumpPixelmapUse(void) {
+    int i;
+    memset(gUse_n, 0, sizeof(gUse_n));
+    memset(gUse_bytes, 0, sizeof(gUse_bytes));
+    memset(gUse_top, 0, sizeof(gUse_top));
+    BrMapEnum(NULL, n64_note_use, NULL);
+    dr_dprintf("pixelmap use: RDP-bound %u maps / %u KB; never bound %u maps / %u KB", gUse_n[1], gUse_bytes[1] / 1024, gUse_n[0], gUse_bytes[0] / 1024);
+    for (i = 0; i < 12; i++) {
+        if (gUse_top[i].bytes) {
+            dr_dprintf("  never bound: %s %dx%d %u KB", gUse_top[i].name, gUse_top[i].w, gUse_top[i].h, gUse_top[i].bytes / 1024);
+        }
+    }
+}
+
 void OS_N64_DumpMemoryByClass(void) {
     int shown, i, best;
     memset(gN64_big_models, 0, sizeof(gN64_big_models));

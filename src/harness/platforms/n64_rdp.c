@@ -363,8 +363,45 @@ int N64_Rdp_SetTexture(const uint8_t* px, int w, int h, int row_bytes, int* ew, 
     return r;
 }
 
+// Working-set statistics (diagnostic for texture streaming): distinct textures bound by the RDP path
+#define TWS_MAX 1024
+static struct { const uint8_t* p; unsigned bytes; unsigned stamp; } gTws[TWS_MAX];
+static unsigned gTws_n, gTws_frame;
+static void tws_note(const uint8_t* px, int w, int h) {
+    unsigned i, h0 = (unsigned)(((uintptr_t)px >> 4) * 2654435761u) % TWS_MAX;
+    for (i = 0; i < TWS_MAX; i++) {
+        unsigned k = (h0 + i) % TWS_MAX;
+        if (gTws[k].p == px) { gTws[k].stamp = gTws_frame; return; }
+        if (gTws[k].p == NULL) {
+            gTws[k].p = px; gTws[k].bytes = (unsigned)(w * h); gTws[k].stamp = gTws_frame; gTws_n++;
+            return;
+        }
+    }
+}
+void N64_Rdp_TexWorkingSet(unsigned window_frames, unsigned* used_n, unsigned* used_kb, unsigned* all_n, unsigned* all_kb) {
+    unsigned i, un = 0, ub = 0, an = 0, ab = 0;
+    for (i = 0; i < TWS_MAX; i++) {
+        if (gTws[i].p) {
+            an++; ab += gTws[i].bytes;
+            if (gTws_frame - gTws[i].stamp <= window_frames) { un++; ub += gTws[i].bytes; }
+        }
+    }
+    *used_n = un; *used_kb = ub / 1024; *all_n = an; *all_kb = ab / 1024;
+}
+int N64_Rdp_TexTouched(const void* p) {
+    unsigned i, h0 = (unsigned)(((uintptr_t)p >> 4) * 2654435761u) % TWS_MAX;
+    for (i = 0; i < TWS_MAX; i++) {
+        unsigned k = (h0 + i) % TWS_MAX;
+        if (gTws[k].p == (const uint8_t*)p) return 1;
+        if (gTws[k].p == NULL) return 0;
+    }
+    return 0;
+}
+void N64_Rdp_TexFrame(void) { gTws_frame++; }
+
 static int rdp_set_texture(const uint8_t* px, int w, int h, int row_bytes, int* ew, int* eh) {
     const uint8_t* src = px;
+    tws_note(px, w, h);
     int stride = row_bytes;
     int tw = w, th = h;
 
