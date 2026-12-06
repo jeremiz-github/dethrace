@@ -3323,6 +3323,11 @@ void LoadOpponentsCars(tRace_info* pRace_info) {
     for (i = 0; i < pRace_info->number_of_racers; i++) {
         PossibleService();
 #ifdef N64
+        if (i == 0) {
+            // texture streaming: give the track textures back to the heap before the opponents are loaded
+            extern void N64_TexStream_EvictAll(void);
+            N64_TexStream_EvictAll();
+        }
         {
             // Not enough memory for another opponent: race with the ones already loaded
             extern int OS_N64_HeapHeadroom(void);

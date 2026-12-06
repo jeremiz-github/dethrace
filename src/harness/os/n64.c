@@ -722,7 +722,7 @@ typedef struct {
 } tN64_option;
 
 #ifndef N64_STREAM_POOL_KB
-#define N64_STREAM_POOL_KB 192
+#define N64_STREAM_POOL_KB 96
 #endif
 #ifndef N64_STREAM_DEF
 #define N64_STREAM_DEF 0
@@ -757,7 +757,7 @@ static const tN64_option gN64_option_defs[] = {
     { "renderer", "Renderer", 0, 1, 1, kRenderer },
     { "tiny3d", "Tiny3D scenery (test)", 0, 1, 0, kOffOn },
     { "shadows", "Car shadows", 0, 1, 0, kOffOn },
-    { "stream", "Asset streaming (test)", 0, 1, N64_STREAM_DEF, kOffOn },
+    { "stream", "Texture streaming (test)", 0, 1, N64_STREAM_DEF, kOffOn },
 };
 #define N64_OPTION_COUNT ((int)(sizeof(gN64_option_defs) / sizeof(gN64_option_defs[0])))
 
@@ -812,6 +812,8 @@ static int n64_opt(const char* key) {
     }
     return 0;
 }
+
+int OS_N64_Option(const char* key) { return n64_opt(key); }
 
 
 // ---- Sampling profiler -------------------------------------------------------------------------
@@ -1036,8 +1038,11 @@ void OS_N64_BootMenu(char* args, size_t size) {
         gN64_use_t3d = gN64_use_rdp && n64_opt("tiny3d");
         gN64_shadows = n64_opt("shadows");
         if (n64_opt("stream")) {
-            extern void OS_Stream_InitDeferred(unsigned pool_bytes, int self_test);
-            OS_Stream_InitDeferred(N64_STREAM_POOL_KB * 1024, 1);
+            extern int OS_Stream_Active(void);
+            extern int OS_Stream_Init(unsigned pool_bytes);
+            if (!OS_Stream_Active()) {
+                OS_Stream_Init(N64_STREAM_POOL_KB * 1024);
+            }
         }
         // Tiny3D keeps its vertex cache in the heap: leave room for it by racing against one opponent at most
         if (gN64_use_t3d && gN64_opponent_limit > 1) gN64_opponent_limit = 1;

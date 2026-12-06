@@ -16,8 +16,8 @@ extern int __real_open(const char* path, int flags, ...);
 extern int __real_close(int fd);
 extern void OS_N64_ResolvePath(const char* in, char* out, unsigned out_size);
 
-#define STREAM_MAX_ENTRIES 48
-#define STREAM_PATH_MAX 128
+#define STREAM_MAX_ENTRIES 160
+#define STREAM_PATH_MAX 96
 #define STREAM_CHUNK 8192
 #define STREAM_ALIGN 16u
 
@@ -183,6 +183,8 @@ int OS_Stream_Init(uint32_t pool_bytes) {
 }
 
 int OS_Stream_Active(void) { return gActive; }
+const uint8_t* OS_Stream_PoolBase(void) { return gPool; }
+uint32_t OS_Stream_PoolSize(void) { return gPool_size; }
 
 tStream_handle OS_Stream_Request(const char* path, uint32_t offset, uint32_t size, int prio) {
     char full[STREAM_PATH_MAX];

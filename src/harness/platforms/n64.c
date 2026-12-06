@@ -437,6 +437,7 @@ static void N64_Harness_Swap(br_pixelmap* back_buffer) {
     gN64_stage = 1;
     N64_Audio_Poll();
     OS_Stream_Tick();
+    { extern void N64_TexStream_Tick(void); N64_TexStream_Tick(); }
     { extern void N64_Rdp_TexFrame(void); N64_Rdp_TexFrame(); }
     gN64_progress++;
     int x, y;
