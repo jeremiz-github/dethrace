@@ -850,6 +850,7 @@ void DodgyModelUpdate(br_model* pM) {
 static br_material* gN64_pending_shade[512];
 static int gN64_pending_shade_count;
 int gN64_early_freed, gN64_early_blend, gN64_early_noprep;
+unsigned gN64_early_bytes;
 
 // Frees a prepared track model's source vertices/faces (the post-load pass would do it later anyway).
 // Needs prepared data to exist.
@@ -880,6 +881,12 @@ void N64_FinalizeTrackModel(br_model* pModel) {
     }
     DodgyModelUpdate(pModel);
     gN64_early_freed++;
+    gN64_early_bytes += (unsigned)v11->size;
+    {
+        // geometry streaming: the prepared data goes to the card right away (v11 must not be used after this)
+        extern void N64_Geo_Register(br_model * m);
+        N64_Geo_Register(pModel);
+    }
 }
 
 static void N64_EarlyFinalizeTrackModel(br_model* pModel) {
@@ -915,10 +922,11 @@ static void N64_FlushPendingShade(void) {
             BrMaterialUpdate(gN64_pending_shade[i], BR_MATU_ALL);
         }
     }
-    dr_dprintf("early model free: %d freed, %d kept (blend), %d kept (no prepared data), %d pending shade",
-        gN64_early_freed, gN64_early_blend, gN64_early_noprep, gN64_pending_shade_count);
+    dr_dprintf("early model free: %d freed (prepared %u KB), %d kept (blend), %d kept (no prepared data), %d pending shade",
+        gN64_early_freed, gN64_early_bytes / 1024, gN64_early_blend, gN64_early_noprep, gN64_pending_shade_count);
     gN64_pending_shade_count = 0;
     gN64_early_freed = gN64_early_blend = gN64_early_noprep = 0;
+    gN64_early_bytes = 0;
 }
 #endif
 
@@ -3103,6 +3111,10 @@ void LoadTrack(char* pFile_name, tTrack_spec* pTrack_spec, tRace_info* pRace_inf
     }
 #ifdef N64
     N64_FlushPendingShade();
+    {
+        extern void N64_Geo_EndLoad(void);
+        N64_Geo_EndLoad();
+    }
 #endif
     PrintMemoryDump(0, "JUST LOADED IN TRACK ACTOR AND PROCESSED COLUMNS");
     gTrack_actor = pTrack_spec->the_actor;

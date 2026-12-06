@@ -323,6 +323,12 @@ int DRModelPick2D__raycast(br_model* model, br_material* material, br_vector3* r
 
     t_near -= 0.001f;
     t_far += 0.001f;
+#ifdef N64
+    {
+        extern void N64_Geo_Touch(br_model * m);
+        N64_Geo_Touch(model);
+    }
+#endif
     for (group = 0; group < V11MODEL(model)->ngroups; group++) {
         grp_ptr = &V11MODEL(model)->groups[group];
         for (f = 0; f < V11MODEL(model)->groups[group].nfaces; f++) {

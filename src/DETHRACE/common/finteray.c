@@ -243,6 +243,12 @@ int DRModelPick2D__finteray(br_model* model, br_material* material, br_vector3* 
 
     t_near -= 0.00001f;
     t_far += 0.00001f;
+#ifdef N64
+    {
+        extern void N64_Geo_Touch(br_model * m);
+        N64_Geo_Touch(model);
+    }
+#endif
     for (group = 0; group < V11MODEL(model)->ngroups; group++) {
         grp_ptr = &V11MODEL(model)->groups[group];
         for (f = 0; f < V11MODEL(model)->groups[group].nfaces; f++) {
@@ -902,7 +908,13 @@ int ModelPickBox(br_actor* actor, tBounds* bnds, br_model* model, br_material* m
 
     struct v11group* grp_ptr;
 
-    prepared = model->prepared;
+#ifdef N64
+    {
+        extern void N64_Geo_Touch(br_model * m);
+        N64_Geo_Touch(model);
+    }
+#endif
+    prepared = V11MODEL(model);
     if (max_face <= 0) {
         return 0;
     }

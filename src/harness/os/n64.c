@@ -723,6 +723,9 @@ typedef struct {
 
 #ifndef N64_STREAM_POOL_KB
 #define N64_STREAM_POOL_KB 96
+#ifndef N64_GEO_DEF
+#define N64_GEO_DEF 0
+#endif
 #endif
 #ifndef N64_STREAM_DEF
 #define N64_STREAM_DEF 0
@@ -758,6 +761,7 @@ static const tN64_option gN64_option_defs[] = {
     { "tiny3d", "Tiny3D scenery (test)", 0, 1, 0, kOffOn },
     { "shadows", "Car shadows", 0, 1, 0, kOffOn },
     { "stream", "Texture streaming (test)", 0, 1, N64_STREAM_DEF, kOffOn },
+    { "geostream", "Geometry streaming (test)", 0, 1, N64_GEO_DEF, kOffOn },
 };
 #define N64_OPTION_COUNT ((int)(sizeof(gN64_option_defs) / sizeof(gN64_option_defs[0])))
 

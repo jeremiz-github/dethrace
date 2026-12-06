@@ -29,7 +29,16 @@
 
 #define DEG_TO_RAD(degrees) ((degrees) * 3.141592653589793 / 180.0)
 
+#ifdef N64
+// geometry streaming: an evicted model holds an empty stub until its data is brought back from the card
+struct v11model;
+struct br_model;
+extern struct v11model gN64_geo_stub;
+extern void* N64_Geo_Reload(struct br_model* m);
+#define V11MODEL(model) ((struct v11model*)(((model)->prepared == (void*)&gN64_geo_stub) ? N64_Geo_Reload((struct br_model*)(model)) : (model)->prepared))
+#else
 #define V11MODEL(model) (((struct v11model*)model->prepared))
+#endif
 #define CAR(c) ((tCar_spec*)c)
 
 #define Vector3Div(v1, v2, v3)                \
